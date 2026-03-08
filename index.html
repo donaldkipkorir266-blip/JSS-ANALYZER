@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CBC JSS Results Analyzer</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- SheetJS (Excel Parsing) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- jsPDF & AutoTable -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        /* Custom Styles & Animations */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        /* Smooth Scrolling */
+        html { scroll-behavior: smooth; }
+
+        /* Custom Scrollbar for tables */
+        .table-container::-webkit-scrollbar {
+            height: 8px;
+            width: 8px;
+        }
+        .table-container::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb {
+            background: #c1c1c1; 
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8; 
+        }
+
+        /* Number Input Arrows Removal */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+
+        /* Toast Animation */
+        .toast-enter {
+            transform: translateY(100%);
+            opacity: 0;
+        }
+        .toast-enter-active {
+            transform: translateY(0);
+            opacity: 1;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .toast-exit {
+            transform: translateY(100%);
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="text-gray-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white shadow-sm sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-lg shadow-md">
+                    <i class="fa-solid fa-graduation-cap text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-gray-900 leading-tight">CBC JSS Results Analyzer</h1>
+                    <p class="text-xs text-gray-500 font-medium tracking-wide uppercase">Automatic Analysis System</p>
+                </div>
+            </div>
+            <div class="hidden sm:flex items-center gap-4 text-sm font-medium text-gray-600">
+                <span id="current-date"></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
+
+        <!-- SECTION 1 & 2: Data Entry & Upload -->
+        <section class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden fade-in">
+            <div class="p-6 border-b border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gray-50/50">
+                <div>
+                    <h2 class="text-lg font-semibold text-gray-800"><i class="fa-solid fa-table-list mr-2 text-indigo-500"></i>Results Entry</h2>
+                    <p class="text-sm text-gray-500 mt-1">Enter marks manually or upload an Excel file. Marks must be 0-100.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <input type="file" id="excel-upload" accept=".xlsx, .xls" class="hidden">
+                    <button onclick="document.getElementById('excel-upload').click()" class="bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2">
+                        <i class="fa-solid fa-file-excel"></i> Upload Excel
+                    </button>
+                    <button onclick="downloadExcelTemplate()" class="text-gray-600 hover:text-indigo-600 text-sm font-medium transition-colors flex items-center gap-1 underline underline-offset-2">
+                        <i class="fa-solid fa-download"></i> Template
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-0 table-container overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[800px]" id="entry-table">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-600 text-xs uppercase tracking-wider border-b border-gray-200">
+                            <th class="p-3 font-semibold w-12 text-center">#</th>
+                            <th class="p-3 font-semibold min-w-[200px]">Student Name</th>
+                            <th class="p-3 font-semibold w-24">English</th>
+                            <th class="p-3 font-semibold w-24">Maths</th>
+                            <th class="p-3 font-semibold w-24">Science</th>
+                            <th class="p-3 font-semibold w-24">Social St.</th>
+                            <th class="p-3 font-semibold w-24">Pre-Tech</th>
+                            <th class="p-3 font-semibold w-24">Agriculture</th>
+                            <th class="p-3 font-semibold w-24">Creative</th>
+                            <th class="p-3 font-semibold w-12 text-center"><i class="fa-solid fa-trash text-gray-400"></i></th>
+                        </tr>
+                    </thead>
+                    <tbody id="entry-tbody" class="divide-y divide-gray-100">
+                        <!-- Rows injected by JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="p-4 bg-gray-50/50 border-t border-gray-100 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex gap-2">
+                    <button onclick="addRow()" class="bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 px-3 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1 shadow-sm">
+                        <i class="fa-solid fa-plus text-indigo-500"></i> Add Row
+                    </button>
+                    <button onclick="clearTable()" class="bg-white border border-gray-300 text-gray-700 hover:bg-red-50 hover:text-red-600 hover:border-red-200 px-3 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1 shadow-sm">
+                        <i class="fa-solid fa-eraser"></i> Clear All
+                    </button>
+                </div>
+                <button onclick="analyzeResults()" id="analyze-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg text-sm font-bold transition-all shadow-md hover:shadow-lg flex items-center gap-2 transform active:scale-95">
+                    <i class="fa-solid fa-microchip"></i> Analyze Results
+                </button>
+            </div>
+        </section>
+
+        <!-- Analysis Results Container (Hidden initially) -->
+        <div id="analysis-container" class="hidden space-y-8 fade-in">
+            
+            <!-- SECTION 4: Class Statistics Panel -->
+            <section>
+                <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-chart-pie text-indigo-500"></i> Class Statistics
+                </h2>
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                    <!-- Stat Cards -->
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-center">
+                        <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold mb-1">Total Students</p>
+                        <p class="text-2xl font-bold text-gray-800" id="stat-students">0</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-center">
+                        <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold mb-1">Class Mean</p>
+                        <p class="text-2xl font-bold text-indigo-600" id="stat-mean">0.0</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-center col-span-2 lg:col-span-1">
+                        <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold mb-1">Top Student</p>
+                        <p class="text-lg font-bold text-emerald-600 truncate" id="stat-top-student">-</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-center col-span-2 lg:col-span-1">
+                        <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold mb-1">Needs Support</p>
+                        <p class="text-lg font-bold text-red-500 truncate" id="stat-low-student">-</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-center">
+                        <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold mb-1">Best Subject</p>
+                        <p class="text-sm font-bold text-gray-800" id="stat-best-sub">-</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-center">
+                        <p class="text-xs text-gray-500 uppercase tracking-wide font-semibold mb-1">Weakest Subject</p>
+                        <p class="text-sm font-bold text-gray-800" id="stat-weak-sub">-</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION 5: Data Visualization -->
+            <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <h3 class="text-sm font-bold text-gray-700 mb-4 uppercase tracking-wide text-center">Subject Performance Average</h3>
+                    <div class="relative h-64 w-full">
+                        <canvas id="subjectChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <h3 class="text-sm font-bold text-gray-700 mb-4 uppercase tracking-wide text-center">Student Mean Scores</h3>
+                    <div class="relative h-64 w-full">
+                        <canvas id="studentChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION 3: Ranked Results Table -->
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
+                        <i class="fa-solid fa-trophy text-yellow-500"></i> Ranked Results
+                    </h2>
+                    <button onclick="downloadClassReport()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 px-4 py-2 rounded-lg text-sm font-bold transition-colors flex items-center gap-2 shadow-sm">
+                        <i class="fa-solid fa-file-pdf text-red-500"></i> Download Full Report
+                    </button>
+                </div>
+                <div class="table-container overflow-x-auto">
+                    <table class="w-full text-left border-collapse min-w-[800px]">
+                        <thead>
+                            <tr class="bg-indigo-50/50 text-indigo-900 text-xs uppercase tracking-wider border-b border-indigo-100">
+                                <th class="p-3 font-semibold w-16 text-center">Rank</th>
+                                <th class="p-3 font-semibold">Student Name</th>
+                                <th class="p-3 font-semibold text-center">Total (700)</th>
+                                <th class="p-3 font-semibold text-center">Mean (100)</th>
+                                <th class="p-3 font-semibold">CBC Level</th>
+                                <th class="p-3 font-semibold text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ranked-tbody" class="divide-y divide-gray-100">
+                            <!-- Injected by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2"></div>
+
+    <script>
+        /**
+         * CBC JSS RESULTS ANALYZER LOGIC
+         * No backend required. All logic in Vanilla JS.
+         */
+
+        // --- STATE MANAGEMENT ---
+        const SUBJECTS = ['English', 'Mathematics', 'Science', 'Social Studies', 'Pre-Technical', 'Agriculture', 'Creative Arts'];
+        let analyzedData = [];
+        let classStats = {};
+        let charts = { subject: null, student: null };
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // Set Date
+            const dateOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('current-date').textContent = new Date().toLocaleDateString('en-US', dateOptions);
+
+            // Generate initial empty rows
+            for(let i=0; i<5; i++) addRow();
+
+            // Setup Excel Upload Listener
+            document.getElementById('excel-upload').addEventListener('change', handleExcelUpload);
+        });
+
+        // --- UI UTILITIES ---
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let bgClass, icon;
+            if (type === 'success') { bgClass = 'bg-emerald-500'; icon = 'fa-check-circle'; }
+            else if (type === 'error') { bgClass = 'bg-red-500'; icon = 'fa-circle-exclamation'; }
+            else if (type === 'warning') { bgClass = 'bg-yellow-500'; icon = 'fa-triangle-exclamation'; }
+            else { bgClass = 'bg-blue-500'; icon = 'fa-info-circle'; }
+
+            toast.className = `${bgClass} text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 text-sm font-medium toast-enter min-w-[250px]`;
+            toast.innerHTML = `<i class="fa-solid ${icon} text-lg"></i> <span>${message}</span>`;
+            
+            container.appendChild(toast);
+            
+            // Trigger animation
+            requestAnimationFrame(() => {
+                toast.classList.remove('toast-enter');
+                toast.classList.add('toast-enter-active');
+            });
+
+            setTimeout(() => {
+                toast.classList.remove('toast-enter-active');
+                toast.classList.add('toast-exit');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // --- TABLE MANAGEMENT (ENTRY) ---
+        function createRowElement(data = null) {
+            const tr = document.createElement('tr');
+            tr.className = "hover:bg-gray-50/50 transition-colors group";
+            
+            let html = `
+                <td class="p-2 text-center text-gray-400 text-sm font-medium row-num"></td>
+                <td class="p-2"><input type="text" placeholder="Student Name" class="w-full px-3 py-1.5 bg-white border border-gray-200 rounded text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-shadow name-input" value="${data ? data.name : ''}"></td>
+            `;
+
+            SUBJECTS.forEach(sub => {
+                const val = data ? data.scores[sub] : '';
+                html += `<td class="p-2"><input type="number" min="0" max="100" placeholder="0" class="w-full px-2 py-1.5 bg-white border border-gray-200 rounded text-sm text-center focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-shadow score-input" data-subject="${sub}" value="${val}"></td>`;
+            });
+
+            html += `
+                <td class="p-2 text-center">
+                    <button onclick="this.closest('tr').remove(); updateRowNumbers();" class="text-gray-300 hover:text-red-500 transition-colors p-1" title="Delete Row">
+                        <i class="fa-solid fa-times"></i>
+                    </button>
+                </td>
+            `;
+            tr.innerHTML = html;
+            return tr;
+        }
+
+        function addRow(data = null) {
+            const tbody = document.getElementById('entry-tbody');
+            tbody.appendChild(createRowElement(data));
+            updateRowNumbers();
+        }
+
+        function updateRowNumbers() {
+            const rows = document.querySelectorAll('#entry-tbody tr');
+            rows.forEach((row, index) => {
+                row.querySelector('.row-num').textContent = index + 1;
+            });
+        }
+
+        function clearTable() {
+            if(confirm('Are you sure you want to clear all entered data?')) {
+                document.getElementById('entry-tbody').innerHTML = '';
+                for(let i=0; i<5; i++) addRow();
+                document.getElementById('analysis-container').classList.add('hidden');
+                showToast('Table cleared', 'info');
+            }
+        }
+
+        // --- EXCEL HANDLING ---
+        function handleExcelUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const data = evt.target.result;
+                    const workbook = XLSX.read(data, {type: 'binary'});
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const json = XLSX.utils.sheet_to_json(worksheet, {header: 1}); // Array of arrays
+
+                    if(json.length < 2) throw new Error("File seems empty or missing data.");
+
+                    // Clear current table
+                    document.getElementById('entry-tbody').innerHTML = '';
+
+                    // Assume Row 0 is headers. Parse from Row 1 onwards.
+                    let loadedCount = 0;
+                    for (let i = 1; i < json.length; i++) {
+                        const row = json[i];
+                        if (!row || row.length === 0 || !row[0]) continue; // Skip empty rows
+
+                        // Map standard columns (Name, Eng, Math, Sci, SS, PreTech, Agric, Arts)
+                        const studentData = {
+                            name: row[0],
+                            scores: {}
+                        };
+                        
+                        SUBJECTS.forEach((sub, idx) => {
+                            // Column 1 is English, 2 is Math, etc.
+                            let score = row[idx + 1];
+                            studentData.scores[sub] = (score !== undefined && score !== null && !isNaN(score)) ? Number(score) : '';
+                        });
+
+                        addRow(studentData);
+                        loadedCount++;
+                    }
+                    
+                    if (loadedCount === 0) {
+                        // Ensure at least empty rows if nothing loaded
+                        for(let i=0; i<5; i++) addRow();
+                        throw new Error("No valid student data found in the file.");
+                    }
+
+                    showToast(`Successfully loaded ${loadedCount} students from Excel.`, 'success');
+                    e.target.value = ''; // Reset file input
+
+                } catch (error) {
+                    console.error(error);
+                    showToast('Error parsing Excel file. Check format.', 'error');
+                }
+            };
+            reader.readAsBinaryString(file);
+        }
+
+        function downloadExcelTemplate() {
+            const headers = ['Student Name', ...SUBJECTS];
+            const ws = XLSX.utils.aoa_to_sheet([
+                headers,
+                ['John Doe', 85, 90, 78, 88, 82, 79, 91],
+                ['Jane Smith', 92, 88, 95, 89, 94, 85, 90]
+            ]);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Template");
+            XLSX.writeFile(wb, "CBC_Results_Template.xlsx");
+        }
+
+        // --- ANALYSIS ENGINE ---
+        function getCBCLevel(mean) {
+            if (mean >= 85) return { text: 'Exceeding Expectation', code: 'EE', badge: 'bg-blue-100 text-blue-800 border-blue-200' };
+            if (mean >= 70) return { text: 'Meeting Expectation', code: 'ME', badge: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+            if (mean >= 50) return { text: 'Approaching Expectation', code: 'AE', badge: 'bg-yellow-100 text-yellow-800 border-yellow-200' };
+            return { text: 'Below Expectation', code: 'BE', badge: 'bg-red-100 text-red-800 border-red-200 font-bold' };
+        }
+
+        function analyzeResults() {
+            const rows = document.querySelectorAll('#entry-tbody tr');
+            let tempData = [];
+            let isValid = true;
+            let errorMsg = "";
+
+            rows.forEach((row, index) => {
+                const nameInput = row.querySelector('.name-input').value.trim();
+                const scoreInputs = row.querySelectorAll('.score-input');
+                
+                // Skip completely empty rows
+                let isRowEmpty = nameInput === "";
+                let scores = {};
+                let hasAnyScore = false;
+
+                scoreInputs.forEach(input => {
+                    const val = input.value;
+                    if(val !== "") hasAnyScore = true;
+                });
+
+                if (isRowEmpty && !hasAnyScore) return; // Skip
+
+                if (nameInput === "") {
+                    isValid = false; errorMsg = `Row ${index + 1}: Student Name is required.`; return;
+                }
+
+                let total = 0;
+                let missingScore = false;
+
+                scoreInputs.forEach(input => {
+                    const subject = input.getAttribute('data-subject');
+                    const valStr = input.value.trim();
+                    
+                    if (valStr === "") {
+                        missingScore = true;
+                    } else {
+                        const num = Number(valStr);
+                        if (isNaN(num) || num < 0 || num > 100) {
+                            isValid = false; errorMsg = `Row ${index + 1}: Invalid mark for ${subject}. Must be 0-100.`;
+                        } else {
+                            scores[subject] = num;
+                            total += num;
+                        }
+                    }
+                });
+
+                if (missingScore && isValid) {
+                     isValid = false; errorMsg = `Row ${index + 1}: Please fill all subject marks for ${nameInput}.`; return;
+                }
+
+                if(isValid) {
+                    const mean = Number((total / SUBJECTS.length).toFixed(2));
+                    const level = getCBCLevel(mean);
+                    tempData.push({ name: nameInput, scores, total, mean, level });
+                }
+            });
+
+            if (!isValid) {
+                showToast(errorMsg, 'error');
+                return;
+            }
+
+            if (tempData.length === 0) {
+                showToast('No valid data to analyze. Please enter results.', 'warning');
+                return;
+            }
+
+            // Processing successful
+            const btn = document.getElementById('analyze-btn');
+            const originalContent = btn.innerHTML;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Analyzing...`;
+            btn.disabled = true;
+
+            // Simulate slight delay for UX
+            setTimeout(() => {
+                // Sort by Mean descending (Rank 1 first)
+                tempData.sort((a, b) => b.mean - a.mean);
+                
+                // Assign Ranks (handle ties)
+                let currentRank = 1;
+                tempData.forEach((student, index) => {
+                    if (index > 0 && student.mean === tempData[index-1].mean) {
+                        student.rank = tempData[index-1].rank; // Tie
+                    } else {
+                        student.rank = currentRank;
+                    }
+                    currentRank++;
+                });
+
+                analyzedData = tempData;
+                calculateStatistics();
+                renderAnalysisUI();
+
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
+                
+                document.getElementById('analysis-container').classList.remove('hidden');
+                document.getElementById('analysis-container').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                showToast('Analysis complete!', 'success');
+            }, 500);
+        }
+
+        function calculateStatistics() {
+            const numStudents = analyzedData.length;
+            let classTotalMean = 0;
+            let subjectTotals = {};
+            SUBJECTS.forEach(sub => subjectTotals[sub] = 0);
+
+            analyzedData.forEach(student => {
+                classTotalMean += student.mean;
+                SUBJECTS.forEach(sub => {
+                    subjectTotals[sub] += student.scores[sub];
+                });
+            });
+
+            // Calculate Subject Averages
+            const subjectAverages = {};
+            let bestSub = { name: '-', avg: -1 };
+            let weakSub = { name: '-', avg: 101 };
+
+            SUBJECTS.forEach(sub => {
+                const avg = Number((subjectTotals[sub] / numStudents).toFixed(2));
+                subjectAverages[sub] = avg;
+                if (avg > bestSub.avg) bestSub = { name: sub, avg };
+                if (avg < weakSub.avg) weakSub = { name: sub, avg };
+            });
+
+            classStats = {
+                numStudents,
+                classMean: Number((classTotalMean / numStudents).toFixed(2)),
+                topStudent: analyzedData[0], // Already sorted
+                lowestStudent: analyzedData[analyzedData.length - 1],
+                subjectAverages,
+                bestSub,
+                weakSub
+            };
+        }
+
+        // --- UI UPDATES (ANALYSIS) ---
+        function renderAnalysisUI() {
+            // 1. Update Stats Cards
+            document.getElementById('stat-students').textContent = classStats.numStudents;
+            document.getElementById('stat-mean').textContent = classStats.classMean;
+            document.getElementById('stat-top-student').textContent = classStats.topStudent.name;
+            document.getElementById('stat-low-student').textContent = classStats.lowestStudent.name;
+            document.getElementById('stat-best-sub').textContent = `${classStats.bestSub.name} (${classStats.bestSub.avg})`;
+            document.getElementById('stat-weak-sub').textContent = `${classStats.weakSub.name} (${classStats.weakSub.avg})`;
+
+            // 2. Render Ranked Table
+            const tbody = document.getElementById('ranked-tbody');
+            tbody.innerHTML = '';
+            
+            analyzedData.forEach((student, index) => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-gray-50 transition-colors";
+                
+                // Highlight styles
+                let rankStyle = "text-gray-600 font-semibold";
+                let rowBg = "";
+                let trophy = "";
+
+                if (student.rank === 1) { rankStyle = "text-yellow-600 font-bold text-lg"; trophy = '<i class="fa-solid fa-trophy ml-1 text-yellow-500"></i>'; rowBg = "bg-yellow-50/30"; }
+                else if (student.rank === 2) { rankStyle = "text-gray-400 font-bold text-lg"; trophy = '<i class="fa-solid fa-medal ml-1 text-gray-400"></i>'; }
+                else if (student.rank === 3) { rankStyle = "text-amber-700 font-bold text-lg"; trophy = '<i class="fa-solid fa-medal ml-1 text-amber-600"></i>'; }
+                
+                if (student.mean < 50) rowBg = "bg-red-50/50";
+
+                if(rowBg) tr.className += ` ${rowBg}`;
+
+                tr.innerHTML = `
+                    <td class="p-3 text-center ${rankStyle}">${student.rank} ${trophy}</td>
+                    <td class="p-3 font-medium ${student.mean < 50 ? 'text-red-700' : 'text-gray-800'}">${student.name}</td>
+                    <td class="p-3 text-center font-semibold text-gray-700">${student.total}</td>
+                    <td class="p-3 text-center font-bold text-indigo-600">${student.mean}</td>
+                    <td class="p-3">
+                        <span class="px-2.5 py-1 text-xs rounded-full border ${student.level.badge}">
+                            ${student.level.code} - ${student.level.text}
+                        </span>
+                    </td>
+                    <td class="p-3 text-center">
+                        <button onclick="downloadReportCard(${index})" class="text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 p-1.5 rounded transition-colors" title="Download Report Card">
+                            <i class="fa-solid fa-file-arrow-down"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // 3. Render Charts
+            renderCharts();
+        }
+
+        function renderCharts() {
+            // Destroy existing charts if present
+            if(charts.subject) charts.subject.destroy();
+            if(charts.student) charts.student.destroy();
+
+            Chart.defaults.font.family = "'Inter', sans-serif";
+            Chart.defaults.color = '#6b7280';
+
+            // Subject Chart
+            const ctxSub = document.getElementById('subjectChart').getContext('2d');
+            charts.subject = new Chart(ctxSub, {
+                type: 'bar',
+                data: {
+                    labels: SUBJECTS,
+                    datasets: [{
+                        label: 'Class Average',
+                        data: SUBJECTS.map(sub => classStats.subjectAverages[sub]),
+                        backgroundColor: 'rgba(99, 102, 241, 0.8)',
+                        borderColor: 'rgba(79, 70, 229, 1)',
+                        borderWidth: 1,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, max: 100, grid: { borderDash: [2, 4], color: '#f3f4f6' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+
+            // Student Chart
+            // Limit to top 20 to avoid overcrowding, or show all if small class
+            const displayStudents = analyzedData.length > 20 ? analyzedData.slice(0, 20) : analyzedData;
+            const labels = displayStudents.map(s => s.name.split(' ')[0]); // First name for brevity
+            const means = displayStudents.map(s => s.mean);
+            const colors = displayStudents.map(s => {
+                if(s.mean >= 85) return 'rgba(59, 130, 246, 0.8)';
+                if(s.mean >= 70) return 'rgba(16, 185, 129, 0.8)';
+                if(s.mean >= 50) return 'rgba(245, 158, 11, 0.8)';
+                return 'rgba(239, 68, 68, 0.8)';
+            });
+
+            const ctxStu = document.getElementById('studentChart').getContext('2d');
+            charts.student = new Chart(ctxStu, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Mean Score',
+                        data: means,
+                        backgroundColor: colors,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { display: false },
+                        tooltip: { callbacks: { label: (ctx) => `Mean: ${ctx.raw}` } }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, max: 100, grid: { borderDash: [2, 4], color: '#f3f4f6' } },
+                        x: { grid: { display: false }, ticks: { maxRotation: 45, minRotation: 45 } }
+                    }
+                }
+            });
+        }
+
+        // --- PDF GENERATION ---
+        
+        function drawSchoolHeader(doc) {
+            const pageWidth = doc.internal.pageSize.width;
+            doc.setFillColor(79, 70, 229); // Indigo 600
+            doc.rect(0, 0, pageWidth, 25, 'F');
+            
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(22);
+            doc.setFont("helvetica", "bold");
+            doc.text("CBC JUNIOR SECONDARY SCHOOL", pageWidth/2, 12, { align: "center" });
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "normal");
+            doc.text("Official Results Analysis Report", pageWidth/2, 19, { align: "center" });
+            
+            doc.setTextColor(0, 0, 0); // reset
+        }
+
+        function downloadClassReport() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4');
+            const pageWidth = doc.internal.pageSize.width;
+            
+            drawSchoolHeader(doc);
+
+            // Report Meta
+            doc.setFontSize(12);
+            doc.setFont("helvetica", "bold");
+            doc.text("CLASS PERFORMANCE SUMMARY", 14, 35);
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "normal");
+            const dateStr = new Date().toLocaleDateString();
+            doc.text(`Date Generated: ${dateStr}`, 14, 42);
+            doc.text(`Total Students: ${classStats.numStudents}`, 14, 47);
+            doc.text(`Class Mean Score: ${classStats.classMean}`, 14, 52);
+            
+            doc.text(`Top Student: ${classStats.topStudent.name} (${classStats.topStudent.mean})`, 100, 42);
+            doc.text(`Best Subject: ${classStats.bestSub.name} (${classStats.bestSub.avg})`, 100, 47);
+            doc.text(`Weakest Subject: ${classStats.weakSub.name} (${classStats.weakSub.avg})`, 100, 52);
+
+            // Chart Integration (Convert canvas to base64)
+            try {
+                const subChartBase64 = document.getElementById('subjectChart').toDataURL('image/png', 1.0);
+                doc.addImage(subChartBase64, 'PNG', 14, 60, 180, 50); // width 180, height 50
+            } catch(e) { console.warn("Chart export failed", e); }
+
+            // Table Data
+            doc.setFontSize(12);
+            doc.setFont("helvetica", "bold");
+            doc.text("RANKED STUDENT RESULTS", 14, 120);
+
+            const tableColumn = ["Rank", "Student Name", "Total", "Mean", "CBC Level"];
+            const tableRows = analyzedData.map(s => [
+                s.rank,
+                s.name,
+                s.total,
+                s.mean,
+                s.level.text
+            ]);
+
+            doc.autoTable({
+                startY: 125,
+                head: [tableColumn],
+                body: tableRows,
+                theme: 'grid',
+                headStyles: { fillColor: [79, 70, 229], textColor: 255 },
+                alternateRowStyles: { fillColor: [249, 250, 251] },
+                styles: { fontSize: 9, cellPadding: 3 },
+                columnStyles: {
+                    0: { halign: 'center', cellWidth: 15 },
+                    2: { halign: 'center', cellWidth: 20 },
+                    3: { halign: 'center', cellWidth: 20 },
+                }
+            });
+
+            doc.save(`Class_Report_${dateStr.replace(/\//g, '-')}.pdf`);
+            showToast('Class Report PDF downloaded successfully.', 'success');
+        }
+
+        function downloadReportCard(studentIndex) {
+            const student = analyzedData[studentIndex];
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a5'); // A5 size for individual report
+            const pageWidth = doc.internal.pageSize.width;
+
+            // Header
+            doc.setFillColor(79, 70, 229);
+            doc.rect(0, 0, pageWidth, 20, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(16);
+            doc.setFont("helvetica", "bold");
+            doc.text("STUDENT REPORT CARD", pageWidth/2, 13, { align: "center" });
+            
+            doc.setTextColor(0, 0, 0);
+            doc.setFontSize(12);
+            doc.text(`Name: ${student.name}`, 14, 30);
+            doc.text(`Rank: ${student.rank} out of ${classStats.numStudents}`, 14, 37);
+
+            // Subjects Table
+            const tableColumn = ["Subject", "Score", "Remarks"];
+            const tableRows = SUBJECTS.map(sub => {
+                const score = student.scores[sub];
+                let remark = "Below Expectation";
+                if(score >= 85) remark = "Exceeding Expectation";
+                else if(score >= 70) remark = "Meeting Expectation";
+                else if(score >= 50) remark = "Approaching Expectation";
+                return [sub, score, remark];
+            });
+
+            doc.autoTable({
+                startY: 45,
+                head: [tableColumn],
+                body: tableRows,
+                theme: 'grid',
+                headStyles: { fillColor: [107, 114, 128], textColor: 255 },
+                styles: { fontSize: 10, cellPadding: 4 },
+                columnStyles: { 1: { halign: 'center', cellWidth: 20 } }
+            });
+
+            // Summary Footer
+            const finalY = doc.lastAutoTable.finalY + 15;
+            doc.setFontSize(11);
+            doc.setFont("helvetica", "bold");
+            
+            doc.setFillColor(243, 244, 246);
+            doc.rect(14, finalY - 5, pageWidth - 28, 25, 'F');
+            
+            doc.text(`Total Marks: ${student.total} / 700`, 20, finalY);
+            doc.text(`Mean Score: ${student.mean}`, 20, finalY + 7);
+            
+            // Color code CBC Level
+            if(student.mean >= 85) doc.setTextColor(37, 99, 235); // Blue
+            else if(student.mean >= 70) doc.setTextColor(5, 150, 105); // Green
+            else if(student.mean >= 50) doc.setTextColor(217, 119, 6); // Yellow
+            else doc.setTextColor(220, 38, 38); // Red
+            
+            doc.text(`Performance Level: ${student.level.text}`, 20, finalY + 14);
+
+            doc.save(`${student.name.replace(/\s+/g, '_')}_ReportCard.pdf`);
+        }
+
+    </script>
+</body>
+</html>
